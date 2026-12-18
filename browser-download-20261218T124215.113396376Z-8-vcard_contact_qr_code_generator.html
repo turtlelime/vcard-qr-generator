@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vCard Contact QR Code Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- QR Code Generator Library (Client-side, supports SVG & Canvas) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Accessible focus ring enhancement */
+        :focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        /* Print styles for printing ONLY the digital business card & QR */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: fixed;
+                left: 50%;
+                top: 50%;
+                transform: translate(-50%, -50%);
+                width: 90%;
+                max-width: 500px;
+                box-shadow: none !important;
+                border: 1px solid #e2e8f0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-slate-900 leading-tight">vCard Contact QR Code Generator</h1>
+                    <p class="text-xs sm:text-sm text-slate-500">Create scannable digital business cards (vCard 3.0)</p>
+                </div>
+            </div>
+            <!-- Privacy Badge -->
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium self-start sm:self-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                <span>100% Client-Side &bull; Private</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- Left Column: Form & Settings (7 cols on lg) -->
+            <section class="lg:col-span-7 space-y-6 no-print" aria-label="Contact Details Form">
+                
+                <!-- Action Bar: Sample / Clear / Reset -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <span class="text-sm font-semibold text-slate-700">Quick Actions</span>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="btn-sample" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">
+                            Load Sample
+                        </button>
+                        <button type="button" id="btn-clear" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition">
+                            Clear Fields
+                        </button>
+                        <button type="button" id="btn-reset" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 transition">
+                            Reset Styles
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Contact Form Card -->
+                <form id="vcard-form" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-6" novalidate>
+                    
+                    <!-- Personal Info -->
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                            Personal Details
+                        </h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="firstName" class="block text-sm font-medium text-slate-700 mb-1">First Name</label>
+                                <input type="text" id="firstName" name="firstName" placeholder="e.g., Priya" autocomplete="given-name"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="lastName" class="block text-sm font-medium text-slate-700 mb-1">Last Name</label>
+                                <input type="text" id="lastName" name="lastName" placeholder="e.g., Sharma" autocomplete="family-name"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <p id="name-error" class="hidden text-xs text-rose-600 font-medium mt-0.5">Please enter at least a first name, last name, or company.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Communication -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <h2 class="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                            Contact Numbers &amp; Online
+                        </h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="mobile" class="block text-sm font-medium text-slate-700 mb-1">Mobile Number</label>
+                                <input type="tel" id="mobile" name="mobile" placeholder="+91 98765 43210" autocomplete="tel"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="phone" class="block text-sm font-medium text-slate-700 mb-1">Work / Landline Phone</label>
+                                <input type="tel" id="phone" name="phone" placeholder="+91 2692 234567" autocomplete="tel"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
+                                <input type="email" id="email" name="email" placeholder="priya@example.com" autocomplete="email"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                                <p id="email-error" class="hidden text-xs text-rose-600 font-medium mt-1">Please enter a valid email address.</p>
+                            </div>
+                            <div>
+                                <label for="website" class="block text-sm font-medium text-slate-700 mb-1">Website</label>
+                                <input type="url" id="website" name="website" placeholder="https://example.com" autocomplete="url"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                                <p id="website-error" class="hidden text-xs text-rose-600 font-medium mt-1">Please enter a valid URL (e.g., https://example.com).</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Work Info -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <h2 class="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                            Work Information
+                        </h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="company" class="block text-sm font-medium text-slate-700 mb-1">Company / Organization</label>
+                                <input type="text" id="company" name="company" placeholder="e.g., Studio Horizon" autocomplete="organization"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="jobTitle" class="block text-sm font-medium text-slate-700 mb-1">Job Title</label>
+                                <input type="text" id="jobTitle" name="jobTitle" placeholder="e.g., Product Designer" autocomplete="organization-title"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Address -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <h2 class="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                            Address
+                        </h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="address" class="block text-sm font-medium text-slate-700 mb-1">Street Address</label>
+                                <input type="text" id="address" name="address" placeholder="e.g., 102 Tech Park, Station Road" autocomplete="street-address"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="city" class="block text-sm font-medium text-slate-700 mb-1">City</label>
+                                <input type="text" id="city" name="city" placeholder="e.g., Anand" autocomplete="address-level2"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div>
+                                <label for="postcode" class="block text-sm font-medium text-slate-700 mb-1">Postcode / ZIP</label>
+                                <input type="text" id="postcode" name="postcode" placeholder="e.g., 388001" autocomplete="postal-code"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="country" class="block text-sm font-medium text-slate-700 mb-1">Country</label>
+                                <input type="text" id="country" name="country" placeholder="e.g., India" autocomplete="country-name"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Note -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <h2 class="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                            Additional Note
+                        </h2>
+                        <div>
+                            <label for="note" class="block text-sm font-medium text-slate-700 mb-1">Note</label>
+                            <textarea id="note" name="note" rows="2" placeholder="e.g., Met at Design Summit 2026"
+                                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition"></textarea>
+                            <p class="text-xs text-slate-500 mt-1">Keep notes short for a cleaner, easier-to-scan QR code.</p>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- QR Customization Options -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                    <h2 class="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                        <span class="w-1.5 h-4 rounded-full bg-indigo-600 inline-block"></span>
+                        QR Code Appearance
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="qr-size" class="block text-sm font-medium text-slate-700 mb-1">Download Size</label>
+                            <select id="qr-size" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition">
+                                <option value="256">256 × 256 px (Small)</option>
+                                <option value="512" selected>512 × 512 px (Standard)</option>
+                                <option value="1024">1024 × 1024 px (Print HD)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="qr-fg" class="block text-sm font-medium text-slate-700 mb-1">Foreground Color</label>
+                            <div class="flex items-center gap-2">
+                                <input type="color" id="qr-fg" value="#0f172a" class="h-9 w-12 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white">
+                                <input type="text" id="qr-fg-hex" value="#0f172a" aria-label="Foreground Hex Color" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono uppercase">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="qr-bg" class="block text-sm font-medium text-slate-700 mb-1">Background Color</label>
+                            <div class="flex items-center gap-2">
+                                <input type="color" id="qr-bg" value="#ffffff" class="h-9 w-12 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white">
+                                <input type="text" id="qr-bg-hex" value="#ffffff" aria-label="Background Hex Color" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono uppercase">
+                            </div>
+                        </div>
+                    </div>
+                    <p id="contrast-warning" class="hidden mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        Tip: Ensure high contrast (dark QR on light background) so all phone cameras can scan it reliably.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Right Column: Live Previews & Downloads (5 cols on lg) -->
+            <aside class="lg:col-span-5 lg:sticky lg:top-24 space-y-6" aria-label="Live Preview and Downloads">
+
+                <!-- Printable Business Card & QR Area -->
+                <div id="print-area" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <!-- Digital Business Card Header -->
+                    <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white p-5 sm:p-6">
+                        <div class="flex items-start justify-between gap-4">
+                            <div class="min-w-0">
+                                <h3 id="card-name" class="text-xl font-bold truncate">Your Name</h3>
+                                <p id="card-role" class="text-indigo-200 text-sm font-medium truncate mt-0.5">Job Title</p>
+                                <p id="card-company" class="text-slate-300 text-xs truncate mt-0.5">Company Name</p>
+                            </div>
+                            <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-sm font-bold tracking-wider shrink-0" id="card-initials" aria-hidden="true">
+                                YN
+                            </div>
+                        </div>
+                        
+                        <div class="mt-4 pt-4 border-t border-white/10 space-y-1.5 text-xs text-slate-200">
+                            <p id="card-mobile-row" class="hidden flex items-center gap-2 truncate">
+                                <span class="text-indigo-300 font-semibold w-10 shrink-0">Mob:</span>
+                                <span id="card-mobile" class="truncate"></span>
+                            </p>
+                            <p id="card-phone-row" class="hidden flex items-center gap-2 truncate">
+                                <span class="text-indigo-300 font-semibold w-10 shrink-0">Tel:</span>
+                                <span id="card-phone" class="truncate"></span>
+                            </p>
+                            <p id="card-email-row" class="hidden flex items-center gap-2 truncate">
+                                <span class="text-indigo-300 font-semibold w-10 shrink-0">Email:</span>
+                                <span id="card-email" class="truncate"></span>
+                            </p>
+                            <p id="card-website-row" class="hidden flex items-center gap-2 truncate">
+                                <span class="text-indigo-300 font-semibold w-10 shrink-0">Web:</span>
+                                <span id="card-website" class="truncate"></span>
+                            </p>
+                            <p id="card-address-row" class="hidden flex items-start gap-2">
+                                <span class="text-indigo-300 font-semibold w-10 shrink-0">Addr:</span>
+                                <span id="card-address" class="line-clamp-2"></span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Live QR Code Display -->
+                    <div class="p-6 flex flex-col items-center justify-center bg-slate-50/70">
+                        <div id="qr-container" class="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-center transition-all">
+                            <canvas id="qr-canvas" class="max-w-full h-auto block rounded-lg"></canvas>
+                        </div>
+                        <p id="qr-status" class="text-xs text-slate-500 mt-3 text-center">
+                            Scan with your phone camera to save this contact
+                        </p>
+                        <p id="qr-error-msg" class="hidden text-xs text-rose-600 font-medium mt-2 text-center bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200">
+                            Content is too long for a single QR code. Please shorten your note or address.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Download & Export Actions -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 no-print">
+                    <h2 class="text-sm font-semibold text-slate-900">Download &amp; Export</h2>
+                    
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="btn-dl-png" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm transition">
+                            PNG
+                        </button>
+                        <button type="button" id="btn-dl-jpg" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm transition">
+                            JPG
+                        </button>
+                        <button type="button" id="btn-dl-svg" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm transition">
+                            SVG
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" id="btn-dl-vcf" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download .vcf
+                        </button>
+                        <button type="button" id="btn-print" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-medium transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            Print Card
+                        </button>
+                    </div>
+
+                    <button type="button" id="btn-copy-vcard" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        Copy vCard 3.0 Text
+                    </button>
+                </div>
+
+                <!-- Collapsible Raw vCard Payload Inspector -->
+                <details class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print">
+                    <summary class="text-sm font-semibold text-slate-800 cursor-pointer select-none focus:outline-none">
+                        View vCard 3.0 Payload
+                    </summary>
+                    <pre id="vcard-preview" class="mt-3 p-3 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap break-all"></pre>
+                </details>
+            </aside>
+        </div>
+
+        <!-- How to Use & Privacy Note -->
+        <section class="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                <h2 class="text-base font-bold text-slate-900 mb-3">How to Use</h2>
+                <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600">
+                    <li>Enter your contact details in the form (or click <strong>Load Sample</strong> to test).</li>
+                    <li>Customize the QR code colors and download resolution if needed.</li>
+                    <li>Point your iPhone or Android camera at the live QR preview to verify it prompts <em>Add to Contacts</em>.</li>
+                    <li>Download as <strong>PNG</strong>, <strong>JPG</strong>, or <strong>SVG</strong> for print/digital use, save the <strong>.vcf</strong> file directly, or click <strong>Print Card</strong>.</li>
+                </ol>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                <h2 class="text-base font-bold text-slate-900 mb-3">Privacy Note</h2>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    This tool runs <strong>100% locally in your web browser</strong>. There is no backend server, no database, and no sign-up required. Your personal contact information never leaves your device and is never sent to any third party.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 no-print">
+        vCard Contact QR Code Generator &bull; Standard vCard 3.0 Format
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // DOM Element References
+            const fields = [
+                'firstName', 'lastName', 'mobile', 'phone', 'email',
+                'company', 'jobTitle', 'website', 'address', 'city',
+                'postcode', 'country', 'note'
+            ];
+
+            const el = {};
+            fields.forEach(id => { el[id] = document.getElementById(id); });
+
+            const qrSizeEl = document.getElementById('qr-size');
+            const qrFgEl = document.getElementById('qr-fg');
+            const qrFgHexEl = document.getElementById('qr-fg-hex');
+            const qrBgEl = document.getElementById('qr-bg');
+            const qrBgHexEl = document.getElementById('qr-bg-hex');
+            const qrCanvas = document.getElementById('qr-canvas');
+            const qrErrorMsg = document.getElementById('qr-error-msg');
+            const contrastWarning = document.getElementById('contrast-warning');
+            const vcardPreview = document.getElementById('vcard-preview');
+
+            // Validation Error Elements
+            const nameError = document.getElementById('name-error');
+            const emailError = document.getElementById('email-error');
+            const websiteError = document.getElementById('website-error');
+
+            // Digital Card Preview Elements
+            const cardName = document.getElementById('card-name');
+            const cardRole = document.getElementById('card-role');
+            const cardCompany = document.getElementById('card-company');
+            const cardInitials = document.getElementById('card-initials');
+
+            const cardRows = {
+                mobile: { row: document.getElementById('card-mobile-row'), val: document.getElementById('card-mobile') },
+                phone: { row: document.getElementById('card-phone-row'), val: document.getElementById('card-phone') },
+                email: { row: document.getElementById('card-email-row'), val: document.getElementById('card-email') },
+                website: { row: document.getElementById('card-website-row'), val: document.getElementById('card-website') },
+                address: { row: document.getElementById('card-address-row'), val: document.getElementById('card-address') }
+            };
+
+            let currentQR = null;
+            let currentVCard = '';
+
+            // Sample Data
+            const sampleData = {
+                firstName: 'Priya',
+                lastName: 'Sharma',
+                mobile: '+91 98765 43210',
+                phone: '+91 2692 234567',
+                email: 'priya.sharma@studiohorizon.in',
+                company: 'Studio Horizon',
+                jobTitle: 'Senior Product Designer',
+                website: 'https://studiohorizon.in',
+                address: '102 Tech Park, Station Road',
+                city: 'Anand',
+                postcode: '388001',
+                country: 'India',
+                note: 'Met at Design Summit 2026'
+            };
+
+            /**
+             * Show a non-blocking toast message (replaces alert()).
+             */
+            function showToast(message, type = 'success') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                const bg = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+                toast.className = `${bg} text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg transform transition-all duration-300 opacity-0 translate-y-2 pointer-events-auto`;
+                toast.textContent = message;
+                container.appendChild(toast);
+
+                requestAnimationFrame(() => {
+                    toast.classList.remove('opacity-0', 'translate-y-2');
+                });
+
+                setTimeout(() => {
+                    toast.classList.add('opacity-0', 'translate-y-2');
+                    setTimeout(() => toast.remove(), 300);
+                }, 2600);
+            }
+
+            /**
+             * Properly escape special characters according to vCard 3.0 (RFC 2426).
+             */
+            function escapeVCard(value) {
+                if (!value) return '';
+                return String(value)
+                    .replace(/\\/g, '\\\\')
+                    .replace(/\r\n|\r|\n/g, '\\n')
+                    .replace(/;/g, '\\;')
+                    .replace(/,/g, '\\,');
+            }
+
+            /**
+             * Build a clean, standards-compliant vCard 3.0 payload.
+             */
+            function buildVCard() {
+                const v = {};
+                fields.forEach(id => { v[id] = el[id].value.trim(); });
+
+                const fullName = [v.firstName, v.lastName].filter(Boolean).join(' ') || v.company || 'Contact';
+                const lines = [
+                    'BEGIN:VCARD',
+                    'VERSION:3.0',
+                    `N:${escapeVCard(v.lastName)};${escapeVCard(v.firstName)};;;`,
+                    `FN:${escapeVCard(fullName)}`
+                ];
+
+                if (v.company) lines.push(`ORG:${escapeVCard(v.company)}`);
+                if (v.jobTitle) lines.push(`TITLE:${escapeVCard(v.jobTitle)}`);
+                if (v.mobile) lines.push(`TEL;TYPE=CELL,VOICE:${escapeVCard(v.mobile)}`);
+                if (v.phone) lines.push(`TEL;TYPE=WORK,VOICE:${escapeVCard(v.phone)}`);
+                if (v.email) lines.push(`EMAIL;TYPE=INTERNET:${escapeVCard(v.email)}`);
+                if (v.website) lines.push(`URL:${escapeVCard(v.website)}`);
+
+                if (v.address || v.city || v.postcode || v.country) {
+                    // ADR: ;;street;city;region;postcode;country
+                    lines.push(`ADR;TYPE=WORK:;;${escapeVCard(v.address)};${escapeVCard(v.city)};;${escapeVCard(v.postcode)};${escapeVCard(v.country)}`);
+                }
+
+                if (v.note) lines.push(`NOTE:${escapeVCard(v.note)}`);
+                lines.push('END:VCARD');
+
+                return lines.join('\r\n');
+            }
+
+            /**
+             * Validate form fields lightly and show inline feedback.
+             */
+            function validateForm() {
+                let valid = true;
+                const first = el.firstName.value.trim();
+                const last = el.lastName.value.trim();
+                const comp = el.company.value.trim();
+                const email = el.email.value.trim();
+                const website = el.website.value.trim();
+
+                if (!first && !last && !comp) {
+                    nameError.classList.remove('hidden');
+                    valid = false;
+                } else {
+                    nameError.classList.add('hidden');
+                }
+
+                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                    emailError.classList.remove('hidden');
+                    valid = false;
+                } else {
+                    emailError.classList.add('hidden');
+                }
+
+                if (website && !/^https?:\/\/.+\..+/i.test(website)) {
+                    websiteError.classList.remove('hidden');
+                    valid = false;
+                } else {
+                    websiteError.classList.add('hidden');
+                }
+
+                return valid;
+            }
+
+            /**
+             * Check basic luminance contrast between QR foreground and background.
+             */
+            function hexToLuminance(hex) {
+                const clean = hex.replace('#', '');
+                if (clean.length !== 6) return 0;
+                const r = parseInt(clean.substring(0, 2), 16) / 255;
+                const g = parseInt(clean.substring(2, 4), 16) / 255;
+                const b = parseInt(clean.substring(4, 6), 16) / 255;
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            }
+
+            function checkContrast() {
+                const fgLum = hexToLuminance(qrFgEl.value);
+                const bgLum = hexToLuminance(qrBgEl.value);
+                const diff = Math.abs(bgLum - fgLum);
+                if (diff < 0.35 || fgLum > bgLum) {
+                    contrastWarning.classList.remove('hidden');
+                } else {
+                    contrastWarning.classList.add('hidden');
+                }
+            }
+
+            /**
+             * Update the digital business card preview.
+             */
+            function updateCardPreview() {
+                const first = el.firstName.value.trim();
+                const last = el.lastName.value.trim();
+                const fullName = [first, last].filter(Boolean).join(' ') || 'Your Name';
+                const initials = ((first[0] || '') + (last[0] || '')).toUpperCase() || (el.company.value.trim().slice(0, 2).toUpperCase() || 'YN');
+
+                cardName.textContent = fullName;
+                cardInitials.textContent = initials;
+                cardRole.textContent = el.jobTitle.value.trim() || 'Job Title';
+                cardCompany.textContent = el.company.value.trim() || 'Company Name';
+
+                const toggleRow = (key, value) => {
+                    if (value) {
+                        cardRows[key].val.textContent = value;
+                        cardRows[key].row.classList.remove('hidden');
+                    } else {
+                        cardRows[key].row.classList.add('hidden');
+                    }
+                };
+
+                toggleRow('mobile', el.mobile.value.trim());
+                toggleRow('phone', el.phone.value.trim());
+                toggleRow('email', el.email.value.trim());
+                toggleRow('website', el.website.value.trim());
+
+                const addrParts = [
+                    el.address.value.trim(),
+                    el.city.value.trim(),
+                    el.postcode.value.trim(),
+                    el.country.value.trim()
+                ].filter(Boolean).join(', ');
+                toggleRow('address', addrParts);
+            }
+
+            /**
+             * Render QR code onto a canvas at specified pixel size.
+             */
+            function drawQRToCanvas(canvas, qr, size, fg, bg) {
+                const moduleCount = qr.getModuleCount();
+                const quietZone = 4; // standard 4-module quiet zone for reliable scanning
+                const totalModules = moduleCount + quietZone * 2;
+                const cellSize = size / totalModules;
+
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                // Fill background
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, size, size);
+
+                // Draw modules
+                ctx.fillStyle = fg;
+                for (let row = 0; row < moduleCount; row++) {
+                    for (let col = 0; col < moduleCount; col++) {
+                        if (qr.isDark(row, col)) {
+                            const x = Math.round((col + quietZone) * cellSize);
+                            const y = Math.round((row + quietZone) * cellSize);
+                            const w = Math.ceil((col + quietZone + 1) * cellSize) - x;
+                            const h = Math.ceil((row + quietZone + 1) * cellSize) - y;
+                            ctx.fillRect(x, y, w, h);
+                        }
+                    }
+                }
+            }
+
+            /**
+             * Generate SVG markup string for crisp vector download.
+             */
+            function generateQRSvg(qr, size, fg, bg) {
+                const moduleCount = qr.getModuleCount();
+                const quietZone = 4;
+                const total = moduleCount + quietZone * 2;
+                let rects = '';
+
+                for (let row = 0; row < moduleCount; row++) {
+                    for (let col = 0; col < moduleCount; col++) {
+                        if (qr.isDark(row, col)) {
+                            rects += `<rect x="${col + quietZone}" y="${row + quietZone}" width="1" height="1" fill="${fg}"/>`;
+                        }
+                    }
+                }
+
+                return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="${bg}"/>${rects}</svg>`;
+            }
+
+            /**
+             * Main update loop: builds vCard, updates preview card & live QR code.
+             */
+            function updateAll() {
+                validateForm();
+                updateCardPreview();
+                checkContrast();
+
+                currentVCard = buildVCard();
+                vcardPreview.textContent = currentVCard;
+
+                try {
+                    // Type 0 = auto-detect smallest version; 'M' error correction for reliability
+                    const qr = qrcode(0, 'M');
+                    qr.addData(currentVCard, 'Byte');
+                    qr.make();
+                    currentQR = qr;
+                    qrErrorMsg.classList.add('hidden');
+                    drawQRToCanvas(qrCanvas, qr, 240, qrFgEl.value, qrBgEl.value);
+                } catch (err) {
+                    currentQR = null;
+                    qrErrorMsg.classList.remove('hidden');
+                }
+            }
+
+            /**
+             * Safe filename generator from contact name.
+             */
+            function getFilenameBase() {
+                const name = [el.firstName.value.trim(), el.lastName.value.trim()].filter(Boolean).join('-') || el.company.value.trim() || 'contact';
+                return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'contact';
+            }
+
+            /**
+             * Trigger browser download for a Data URL or Blob URL.
+             */
+            function triggerDownload(url, filename) {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+
+            // Event Listeners for Form Inputs
+            fields.forEach(id => {
+                el[id].addEventListener('input', updateAll);
+            });
+
+            // Color Pickers & Hex Sync
+            qrFgEl.addEventListener('input', () => {
+                qrFgHexEl.value = qrFgEl.value.toUpperCase();
+                updateAll();
+            });
+            qrFgHexEl.addEventListener('input', () => {
+                if (/^#[0-9A-Fa-f]{6}$/.test(qrFgHexEl.value)) {
+                    qrFgEl.value = qrFgHexEl.value;
+                    updateAll();
+                }
+            });
+
+            qrBgEl.addEventListener('input', () => {
+                qrBgHexEl.value = qrBgEl.value.toUpperCase();
+                updateAll();
+            });
+            qrBgHexEl.addEventListener('input', () => {
+                if (/^#[0-9A-Fa-f]{6}$/.test(qrBgHexEl.value)) {
+                    qrBgEl.value = qrBgHexEl.value;
+                    updateAll();
+                }
+            });
+
+            // Quick Actions
+            document.getElementById('btn-sample').addEventListener('click', () => {
+                fields.forEach(id => { el[id].value = sampleData[id] || ''; });
+                updateAll();
+                showToast('Sample contact loaded');
+            });
+
+            document.getElementById('btn-clear').addEventListener('click', () => {
+                fields.forEach(id => { el[id].value = ''; });
+                updateAll();
+                showToast('All fields cleared');
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                qrSizeEl.value = '512';
+                qrFgEl.value = '#0f172a';
+                qrFgHexEl.value = '#0F172A';
+                qrBgEl.value = '#ffffff';
+                qrBgHexEl.value = '#FFFFFF';
+                updateAll();
+                showToast('QR styles reset to default');
+            });
+
+            // Download PNG
+            document.getElementById('btn-dl-png').addEventListener('click', () => {
+                if (!currentQR) return showToast('Cannot download: QR payload error', 'error');
+                const size = parseInt(qrSizeEl.value, 10) || 512;
+                const offCanvas = document.createElement('canvas');
+                drawQRToCanvas(offCanvas, currentQR, size, qrFgEl.value, qrBgEl.value);
+                triggerDownload(offCanvas.toDataURL('image/png'), `${getFilenameBase()}-vcard-qr.png`);
+                showToast('PNG downloaded');
+            });
+
+            // Download JPG
+            document.getElementById('btn-dl-jpg').addEventListener('click', () => {
+                if (!currentQR) return showToast('Cannot download: QR payload error', 'error');
+                const size = parseInt(qrSizeEl.value, 10) || 512;
+                const offCanvas = document.createElement('canvas');
+                drawQRToCanvas(offCanvas, currentQR, size, qrFgEl.value, qrBgEl.value);
+                triggerDownload(offCanvas.toDataURL('image/jpeg', 0.95), `${getFilenameBase()}-vcard-qr.jpg`);
+                showToast('JPG downloaded');
+            });
+
+            // Download SVG
+            document.getElementById('btn-dl-svg').addEventListener('click', () => {
+                if (!currentQR) return showToast('Cannot download: QR payload error', 'error');
+                const size = parseInt(qrSizeEl.value, 10) || 512;
+                const svgStr = generateQRSvg(currentQR, size, qrFgEl.value, qrBgEl.value);
+                const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                triggerDownload(url, `${getFilenameBase()}-vcard-qr.svg`);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('SVG downloaded');
+            });
+
+            // Download .vcf
+            document.getElementById('btn-dl-vcf').addEventListener('click', () => {
+                const blob = new Blob([currentVCard], { type: 'text/vcard;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                triggerDownload(url, `${getFilenameBase()}.vcf`);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('.vcf contact file downloaded');
+            });
+
+            // Print Card
+            document.getElementById('btn-print').addEventListener('click', () => {
+                window.print();
+            });
+
+            // Copy vCard Text (using document.execCommand for reliable iframe compatibility)
+            document.getElementById('btn-copy-vcard').addEventListener('click', () => {
+                const ta = document.createElement('textarea');
+                ta.value = currentVCard;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('vCard 3.0 text copied to clipboard');
+                } catch (e) {
+                    showToast('Could not copy text', 'error');
+                }
+                document.body.removeChild(ta);
+            });
+
+            // Initialize with sample data for immediate visual & interactive readiness
+            fields.forEach(id => { el[id].value = sampleData[id] || ''; });
+            updateAll();
+        })();
+    </script>
+</body>
+</html>
